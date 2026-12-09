@@ -19,7 +19,7 @@
         <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.1" PrivateAssets="all" />
         <PackageReference Include="Soenneker.Lucide.Enums.Icons" Version="11.0.117" />
         <PackageReference Include="Soenneker.Lucide.Icons" Version="11.0.138" />
-        <PackageReference Include="Soenneker.Quark.Gen.Lucide.Abstractions" Version="11.0.37" />
+        <PackageReference Include="Soenneker.Quark.Gen.Lucide.Abstractions" Version="11.0.39" />
     </ItemGroup>
 
     <ItemGroup>
