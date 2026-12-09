@@ -15,7 +15,7 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
-        <PackageReference Include="Soenneker.Utils.Case" Version="11.0.144" />
+        <PackageReference Include="Soenneker.Utils.Case" Version="11.0.145" />
         <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.1003" />
         <PackageReference Include="Soenneker.Utils.File" Version="11.0.2373" />
     </ItemGroup>
