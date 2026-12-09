@@ -14,10 +14,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
-        <PackageReference Include="Soenneker.Utils.Case" Version="11.0.142" />
-        <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.1002" />
-        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2369" />
+        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+        <PackageReference Include="Soenneker.Utils.Case" Version="11.0.144" />
+        <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.1003" />
+        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2373" />
     </ItemGroup>
     <ItemGroup>
     </ItemGroup>
