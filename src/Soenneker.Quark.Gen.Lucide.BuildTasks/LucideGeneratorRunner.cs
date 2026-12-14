@@ -170,8 +170,7 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
                 if (!actualExtension.Equals(extension, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                string relativePath = Path.GetRelativePath(rootDir, file).Replace('\\', '/');
-                entries.Add($"{extension}|{relativePath}|{length}|{lastWriteTimeTicks}");
+                entries.Add(ProjectFileEnumerator.MetadataEntry(rootDir, file, extension, length, lastWriteTimeTicks));
                 break;
             }
         }
@@ -231,19 +230,18 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
         return await _fileUtil.TryRead(path, log: false, cancellationToken).NoSync();
     }
 
-    private static string EscapeForCSharpString(string value)
+    private static void AppendEscaped(StringBuilder output, ReadOnlySpan<char> value)
     {
-        if (string.IsNullOrEmpty(value))
+        int start = 0;
+        for (int i = 0; i < value.Length; i++)
         {
-            return value;
+            char c = value[i];
+            if (c is not ('\\' or '"' or '\r' or '\n')) continue;
+            output.Append(value[start..i]).Append('\\').Append(c is '\r' or '\n' ? 'n' : c);
+            if (c == '\r' && i + 1 < value.Length && value[i + 1] == '\n') i++;
+            start = i + 1;
         }
-
-        return value
-            .Replace("\\", "\\\\")
-            .Replace("\"", "\\\"")
-            .Replace("\r\n", "\\n")
-            .Replace("\n", "\\n")
-            .Replace("\r", "\\n");
+        output.Append(value[start..]);
     }
 
     private async Task<string> GenerateLucideIconSvgMap(HashSet<string> iconNames, string? resourcesDir, CancellationToken cancellationToken)
@@ -267,15 +265,19 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
         sb.AppendLine("        return iconName switch");
         sb.AppendLine("        {");
 
-        foreach (string iconName in iconNames.OrderBy(x => x, StringComparer.Ordinal))
+        var sortedNames = new string[iconNames.Count];
+        iconNames.CopyTo(sortedNames);
+        Array.Sort(sortedNames, StringComparer.Ordinal);
+        foreach (string iconName in sortedNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string kebab = CaseUtil.ToKebab(iconName);
             string? svgContent = resourcesDir != null ? await ReadSvgContent(resourcesDir, kebab, cancellationToken).NoSync() : null;
             if (svgContent != null)
             {
-                string escaped = EscapeForCSharpString(svgContent);
-                sb.Append("            \"").Append(iconName).Append("\" => \"").Append(escaped).AppendLine("\",");
+                sb.Append("            \"").Append(iconName).Append("\" => \"");
+                AppendEscaped(sb, svgContent);
+                sb.AppendLine("\",");
             }
         }
 

@@ -32,6 +32,16 @@ internal static class ProjectFileEnumerator
         Enumerate(rootDirectory, extensions,
             static (ref FileSystemEntry entry) => (entry.ToFullPath(), entry.Length, entry.LastWriteTimeUtc.UtcTicks), cancellationToken);
 
+    internal static string MetadataEntry(string root, string file, string extension, long length, long ticks)
+    {
+        ReadOnlySpan<char> relative = file.StartsWith(root, StringComparison.Ordinal) && file.Length > root.Length &&
+            file[root.Length] == Path.DirectorySeparatorChar
+            ? file.AsSpan(root.Length + 1) : Path.GetRelativePath(root, file);
+        Span<char> path = relative.Length <= 512 ? stackalloc char[relative.Length] : new char[relative.Length];
+        relative.Replace(path, '\\', '/');
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{extension}|{path}|{length}|{ticks}");
+    }
+
     private static IEnumerable<T> Enumerate<T>(string rootDirectory, string[] extensions, FileSystemEnumerable<T>.FindTransform transform,
         CancellationToken cancellationToken)
     {
@@ -43,13 +53,14 @@ internal static class ProjectFileEnumerator
         StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         // Filter before creating full paths, and reuse attributes supplied by the directory scan.
+        var excluded = _excludedDirectoryNames.GetAlternateLookup<ReadOnlySpan<char>>();
         bool Include(ref FileSystemEntry entry)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (entry.IsDirectory)
             {
                 if ((entry.Attributes & FileAttributes.ReparsePoint) == 0 &&
-                    !_excludedDirectoryNames.GetAlternateLookup<ReadOnlySpan<char>>().Contains(entry.FileName) &&
+                    !excluded.Contains(entry.FileName) &&
                     !entry.FileName.StartsWith(".codex", StringComparison.OrdinalIgnoreCase))
                     pendingDirectories.Push(entry.ToFullPath());
 
@@ -65,6 +76,7 @@ internal static class ProjectFileEnumerator
             return false;
         }
 
+        FileSystemEnumerable<T>.FindPredicate include = Include;
         while (pendingDirectories.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -73,7 +85,7 @@ internal static class ProjectFileEnumerator
             {
                 var entries = new FileSystemEnumerable<T>(pendingDirectories.Pop(), transform, _options)
                 {
-                    ShouldIncludePredicate = Include
+                    ShouldIncludePredicate = include
                 };
                 enumerator = entries.GetEnumerator();
             }
