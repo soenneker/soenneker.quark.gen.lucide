@@ -27,19 +27,49 @@ internal static class ProjectFileEnumerator
     public static IEnumerable<string> EnumerateByExtensions(string rootDirectory, string[] extensions, CancellationToken cancellationToken = default) =>
         Enumerate(rootDirectory, extensions, static (ref FileSystemEntry entry) => entry.ToFullPath(), cancellationToken);
 
-    public static IEnumerable<(string Path, long Length, long LastWriteTimeTicks)> EnumerateMetadata(string rootDirectory, string[] extensions,
+    internal static IEnumerable<string?> EnumerateMetadata(string rootDirectory, string[] extensions,
         CancellationToken cancellationToken = default) =>
-        Enumerate(rootDirectory, extensions,
-            static (ref FileSystemEntry entry) => (entry.ToFullPath(), entry.Length, entry.LastWriteTimeUtc.UtcTicks), cancellationToken);
+        Enumerate(rootDirectory, extensions, (ref FileSystemEntry entry) => MetadataEntry(rootDirectory, extensions, ref entry), cancellationToken);
 
-    internal static string MetadataEntry(string root, string file, string extension, long length, long ticks)
+    private static string? MetadataEntry(string root, string[] extensions, ref FileSystemEntry entry)
     {
-        ReadOnlySpan<char> relative = file.StartsWith(root, StringComparison.Ordinal) && file.Length > root.Length &&
-            file[root.Length] == Path.DirectorySeparatorChar
-            ? file.AsSpan(root.Length + 1) : Path.GetRelativePath(root, file);
-        Span<char> path = relative.Length <= 512 ? stackalloc char[relative.Length] : new char[relative.Length];
-        relative.Replace(path, '\\', '/');
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{extension}|{path}|{length}|{ticks}");
+        ReadOnlySpan<char> actual = Path.GetExtension(entry.FileName);
+        string? extension = null;
+        foreach (string candidate in extensions)
+        {
+            if (!actual.Equals(candidate, StringComparison.OrdinalIgnoreCase)) continue;
+            extension = candidate;
+            break;
+        }
+        if (extension is null) return null;
+
+        int capacity = entry.Directory.Length + entry.FileName.Length + 1;
+        Span<char> path = capacity <= 512 ? stackalloc char[capacity] : new char[capacity];
+        if (!Path.TryJoin(entry.Directory, entry.FileName, path, out int written))
+            throw new PathTooLongException();
+        path = path[..written];
+        if (IsExcludedProjectPath(path)) return null;
+
+        if (path.StartsWith(root, StringComparison.Ordinal) && path.Length > root.Length && path[root.Length] == Path.DirectorySeparatorChar)
+            path = path[(root.Length + 1)..];
+        else
+        {
+            string relative = Path.GetRelativePath(root, path.ToString());
+            if (relative.Length > path.Length) path = new char[relative.Length];
+            relative.CopyTo(path);
+            path = path[..relative.Length];
+        }
+
+        path.Replace('\\', '/');
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{extension}|{path}|{entry.Length}|{entry.LastWriteTimeUtc.UtcTicks}");
+    }
+
+    private static bool IsExcludedProjectPath(ReadOnlySpan<char> path)
+    {
+        return path.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("/obj/", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<T> Enumerate<T>(string rootDirectory, string[] extensions, FileSystemEnumerable<T>.FindTransform transform,

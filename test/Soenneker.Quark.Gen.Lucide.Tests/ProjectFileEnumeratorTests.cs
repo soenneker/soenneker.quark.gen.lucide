@@ -56,11 +56,12 @@ public sealed class ProjectFileEnumeratorTests
         Directory.CreateDirectory(root);
         try
         {
-            string path = Path.Combine(root, "input.cs");
+            Directory.CreateDirectory(Path.Combine(root, "nested"));
+            string path = Path.Combine(root, "nested", "input.cs");
             File.WriteAllText(path, "some source text");
             var entry = ProjectFileEnumerator.EnumerateMetadata(root, [".cs"]).Single();
             var info = new FileInfo(path);
-            if (entry.Path != path || entry.Length != info.Length || entry.LastWriteTimeTicks != info.LastWriteTimeUtc.Ticks)
+            if (entry != FormattableString.Invariant($".cs|nested/input.cs|{info.Length}|{info.LastWriteTimeUtc.Ticks}"))
                 throw new InvalidOperationException("Directory metadata differs from file metadata.");
         }
         finally { Directory.Delete(root, recursive: true); }

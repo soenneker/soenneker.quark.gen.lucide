@@ -159,20 +159,9 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
 
     private static void AddFileMetadataEntries(List<string> entries, string rootDir, string[] extensions, CancellationToken cancellationToken)
     {
-        foreach ((string file, long length, long lastWriteTimeTicks) in ProjectFileEnumerator.EnumerateMetadata(rootDir, extensions, cancellationToken))
+        foreach (string? entry in ProjectFileEnumerator.EnumerateMetadata(rootDir, extensions, cancellationToken))
         {
-            if (IsExcludedProjectPath(file))
-                continue;
-
-            ReadOnlySpan<char> actualExtension = Path.GetExtension(file.AsSpan());
-            foreach (string extension in extensions)
-            {
-                if (!actualExtension.Equals(extension, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                entries.Add(ProjectFileEnumerator.MetadataEntry(rootDir, file, extension, length, lastWriteTimeTicks));
-                break;
-            }
+            if (entry != null) entries.Add(entry);
         }
     }
 
@@ -193,14 +182,6 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
             ?? throw new FileNotFoundException("Cannot read metadata for the generator executable.", filePath);
         string relativePath = Path.GetRelativePath(rootDir, filePath).Replace('\\', '/');
         return $"{category}|{relativePath}|{length}|{lastModified.UtcTicks}";
-    }
-
-    private static bool IsExcludedProjectPath(string path)
-    {
-        return path.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase) ||
-               path.Contains("/obj/", StringComparison.OrdinalIgnoreCase) ||
-               path.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase) ||
-               path.Contains("/bin/", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<HashSet<string>> CollectIconsFromProject(string projectDir, CancellationToken ct)
