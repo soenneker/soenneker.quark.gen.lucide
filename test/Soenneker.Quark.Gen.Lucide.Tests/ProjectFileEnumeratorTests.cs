@@ -1,3 +1,9 @@
+using Soenneker.Utils.Path;
+using Soenneker.Utils.Directory.Abstract;
+using Soenneker.Utils.MemoryStream;
+using Microsoft.Extensions.Logging.Abstractions;
+using Soenneker.Utils.File.Abstract;
+using System.Threading.Tasks;
 using System;
 using System.IO;
 using System.Linq;
@@ -8,23 +14,27 @@ namespace Soenneker.Quark.Gen.Lucide.Tests;
 
 public sealed class ProjectFileEnumeratorTests
 {
+    private static readonly IDirectoryUtil _directories = new Soenneker.Utils.Directory.DirectoryUtil(new PathUtil(), NullLogger<Soenneker.Utils.Directory.DirectoryUtil>.Instance);
+
+    private static readonly IFileUtil _files = new Soenneker.Utils.File.FileUtil(NullLogger<Soenneker.Utils.File.FileUtil>.Instance, new MemoryStreamUtil());
+
     [Test]
-    public void FiltersExtensionsAndPrunesExcludedDirectories()
+    public async Task FiltersExtensionsAndPrunesExcludedDirectories()
     {
         string root = Path.Combine(Path.GetTempPath(), "quark-enumeration-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        await _directories.Create(root);
         try
         {
             foreach (string directory in new[] { "src", "src/nested", "bin", "obj", "node_modules", ".codex-work", ".git", "src/obj" })
             {
                 string path = Path.Combine(root, directory);
-                Directory.CreateDirectory(path);
-                File.WriteAllText(Path.Combine(path, "View.razor"), "");
-                File.WriteAllText(Path.Combine(path, "Code.cs"), "");
-                File.WriteAllText(Path.Combine(path, "Ignored.txt"), "");
+                await _directories.Create(path);
+                await _files.Write(Path.Combine(path, "View.razor"), "");
+                await _files.Write(Path.Combine(path, "Code.cs"), "");
+                await _files.Write(Path.Combine(path, "Ignored.txt"), "");
             }
-            File.WriteAllText(Path.Combine(root, ".hidden.cs"), "");
-            File.WriteAllText(Path.Combine(root, "Upper.CS"), "");
+            await _files.Write(Path.Combine(root, ".hidden.cs"), "");
+            await _files.Write(Path.Combine(root, "Upper.CS"), "");
 
             string[] actual = ProjectFileEnumerator.EnumerateByExtensions(root, [".cs", ".razor"])
                 .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).OrderBy(path => path, StringComparer.Ordinal).ToArray();
@@ -45,26 +55,26 @@ public sealed class ProjectFileEnumeratorTests
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            await _directories.Delete(root);
         }
     }
 
     [Test]
-    public void MetadataMatchesFileInfo()
+    public async Task MetadataMatchesFileInfo()
     {
         string root = Path.Combine(Path.GetTempPath(), "quark-metadata-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        await _directories.Create(root);
         try
         {
-            Directory.CreateDirectory(Path.Combine(root, "nested"));
+            await _directories.Create(Path.Combine(root, "nested"));
             string path = Path.Combine(root, "nested", "input.cs");
-            File.WriteAllText(path, "some source text");
+            await _files.Write(path, "some source text");
             var entry = ProjectFileEnumerator.EnumerateMetadata(root, [".cs"]).Single();
             var info = new FileInfo(path);
             if (entry != FormattableString.Invariant($".cs|nested/input.cs|{info.Length}|{info.LastWriteTimeUtc.Ticks}"))
                 throw new InvalidOperationException("Directory metadata differs from file metadata.");
         }
-        finally { Directory.Delete(root, recursive: true); }
+        finally { await _directories.Delete(root); }
     }
 
     [Test]
