@@ -18,17 +18,12 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            rid: win-x64
-          - os: windows-11-arm
-            rid: win-arm64
-          - os: ubuntu-22.04
-            rid: linux-x64
-          - os: ubuntu-24.04-arm
-            rid: linux-arm64
-          - os: macos-15-intel
-            rid: osx-x64
-          - os: macos-15
-            rid: osx-arm64
+            platform: win
+          - os: ubuntu-latest
+            platform: linux
+          # macos-latest uses ARM64 runners, which frequently run out of capacity.
+          - os: macos-26-intel
+            platform: osx
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -37,18 +32,46 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.101
-      - name: Publish Native AOT executable
-        run: dotnet publish src/Soenneker.Quark.Gen.Lucide.BuildTasks -c Release -r ${{ matrix.rid }} -o artifacts/native/${{ matrix.rid }}
-      - name: Verify native generator output
+      - name: Install Linux ARM64 cross-compilation tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+
+          # Extract only the ARM64 archive. Installing multiarch zlib can downgrade host libraries.
+          source /etc/os-release
+          cd "$RUNNER_TEMP"
+          for suite in "$VERSION_CODENAME" "$VERSION_CODENAME-updates" "$VERSION_CODENAME-security"; do
+            echo "deb [arch=arm64] https://ports.ubuntu.com/ubuntu-ports $suite main"
+          done > arm64.list
+          options=(-o APT::Architecture=arm64 -o "Dir::Etc::sourcelist=$PWD/arm64.list" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${options[@]}" update
+          apt-get "${options[@]}" download zlib1g-dev:arm64
+          dpkg-deb -x zlib1g-dev_*_arm64.deb zlib
+          sudo install -m 644 zlib/usr/lib/aarch64-linux-gnu/libz.a /usr/aarch64-linux-gnu/lib/
+      - name: Publish x64 and ARM64 Native AOT executables
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x64', 'arm64') {
+            $rid = "${{ matrix.platform }}-$arch"
+            $publishArgs = @()
+            if ($rid -eq 'linux-arm64') {
+              $publishArgs += '-p:ObjCopyName=aarch64-linux-gnu-objcopy'
+            }
+            dotnet publish src/Soenneker.Quark.Gen.Lucide.BuildTasks -c Release -r $rid -o "artifacts/native/$rid" @publishArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Verify x64 native generator output
         shell: pwsh
         run: |
           $extension = if ($IsWindows) { ".exe" } else { "" }
-          $env:QUARK_NATIVE_TOOL = Join-Path $PWD "artifacts/native/${{ matrix.rid }}/Soenneker.Quark.Gen.Lucide.BuildTasks$extension"
+          $env:QUARK_NATIVE_TOOL = Join-Path $PWD "artifacts/native/${{ matrix.platform }}-x64/Soenneker.Quark.Gen.Lucide.BuildTasks$extension"
           dotnet test --project test/Soenneker.Quark.Gen.Lucide.Tests -c Release -p:LucideUsePrebuiltNativeTools=true -- --treenode-filter "/*/*/NativeExecutableTests/*"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:
-          name: native-${{ matrix.rid }}
+          name: native-${{ matrix.platform }}
           path: |
             artifacts/native/
             !artifacts/native/**/*.pdb
