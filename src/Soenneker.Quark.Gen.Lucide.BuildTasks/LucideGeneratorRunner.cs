@@ -189,17 +189,19 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
         var icons = new HashSet<string>(StringComparer.Ordinal);
         IEnumerable<string> allFiles = ProjectFileEnumerator.EnumerateByExtensions(projectDir, [".cs", ".razor"], ct);
 
-        foreach (string file in allFiles)
+        await Parallel.ForEachAsync(allFiles, new ParallelOptions
         {
-            ct.ThrowIfCancellationRequested();
-            string? content = await _fileUtil.TryRead(file, log: false, ct).NoSync();
-            if (string.IsNullOrEmpty(content))
-            {
-                continue;
-            }
+            MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
+            CancellationToken = ct
+        }, async (file, token) =>
+        {
+            string? content = await _fileUtil.TryRead(file, log: false, token).NoSync();
+            if (content is null || !content.Contains("LucideIcon.", StringComparison.Ordinal))
+                return;
 
-            IconUsageScanner.Collect(content, "LucideIcon.", icons);
-        }
+            lock (icons)
+                IconUsageScanner.Collect(content, "LucideIcon.", icons);
+        }).NoSync();
 
         return icons;
     }
@@ -255,11 +257,23 @@ public sealed class LucideGeneratorRunner : ILucideGeneratorRunner
         var sortedNames = new string[iconNames.Count];
         iconNames.CopyTo(sortedNames);
         Array.Sort(sortedNames, StringComparer.Ordinal);
-        foreach (string iconName in sortedNames)
+        var svgContents = new string?[sortedNames.Length];
+        if (resourcesDir is not null)
+        {
+            await Parallel.ForAsync(0, sortedNames.Length, new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
+                CancellationToken = cancellationToken
+            }, async (i, token) =>
+            {
+                svgContents[i] = await ReadSvgContent(resourcesDir, CaseUtil.ToKebab(sortedNames[i]), token).NoSync();
+            }).NoSync();
+        }
+        for (int i = 0; i < sortedNames.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string kebab = CaseUtil.ToKebab(iconName);
-            string? svgContent = resourcesDir != null ? await ReadSvgContent(resourcesDir, kebab, cancellationToken).NoSync() : null;
+            string iconName = sortedNames[i];
+            string? svgContent = svgContents[i];
             if (svgContent != null)
             {
                 sb.Append("            \"").Append(iconName).Append("\" => \"");
