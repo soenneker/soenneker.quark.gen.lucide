@@ -10,7 +10,7 @@
         <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.1026" />
         <PackageReference Include="Soenneker.Utils.File" Version="11.0.2415" />
         <PackageReference Include="Soenneker.Tests.Unit" Version="11.0.1525" />
-        <PackageReference Include="TUnit" Version="1.95.10" />
+        <PackageReference Include="TUnit" Version="1.96.0" />
     </ItemGroup>
 
     <ItemGroup>
