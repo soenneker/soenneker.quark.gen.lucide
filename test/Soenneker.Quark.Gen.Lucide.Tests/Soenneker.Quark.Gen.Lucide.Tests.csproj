@@ -8,7 +8,7 @@
 
     <ItemGroup>
         <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.1029" />
-        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2420" />
+        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2421" />
         <PackageReference Include="Soenneker.Tests.Unit" Version="11.0.1529" />
         <PackageReference Include="TUnit" Version="1.96.0" />
     </ItemGroup>
